@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Sales History — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="index.html" id="backBtn"></a>
+    <div class="flex1"><h1>Sales History</h1><div class="sub" id="cnt"></div></div>
+  </header>
+
+  <div class="search-wrap" style="top:60px">
+    <div class="search"><span id="iSearch"></span><input id="q" placeholder="Search invoice or amount" /></div>
+  </div>
+  <div class="chips" id="chips">
+    <button class="chip active" data-f="today">Today</button>
+    <button class="chip" data-f="yest">Yesterday</button>
+    <button class="chip" data-f="7">Last 7 Days</button>
+    <button class="chip" data-f="all">All</button>
+  </div>
+
+  <div class="list" id="list"></div>
+  <div class="flex1"></div>
+  <div class="bottom-bar"><a class="btn" href="create-sale.html">NEW SALE ENTRY</a></div>
+</div>
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  document.getElementById("iSearch").innerHTML = ICON.search;
+
+  let filter = "today";
+  const q = document.getElementById("q");
+  const list = document.getElementById("list");
+  const chips = document.getElementById("chips");
+
+  chips.addEventListener("click", e => {
+    const b = e.target.closest("button"); if(!b) return;
+    chips.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    b.classList.add("active");
+    filter = b.dataset.f; render();
+  });
+  q.addEventListener("input", render);
+
+  function inRange(at){
+    const d = new Date(at);
+    const today = new Date(); today.setHours(0,0,0,0);
+    const tomorrow = new Date(today); tomorrow.setDate(today.getDate()+1);
+    const yest = new Date(today); yest.setDate(today.getDate()-1);
+    const w = new Date(today); w.setDate(today.getDate()-7);
+    if(filter === "today") return d >= today && d < tomorrow;
+    if(filter === "yest")  return d >= yest && d < today;
+    if(filter === "7")     return d >= w && d < tomorrow;
+    return true;
+  }
+
+  function render(){
+    const term = q.value.trim().toLowerCase();
+    const items = getInvoices().filter(i => inRange(i.at)).filter(i => {
+      if(!term) return true;
+      return i.no.toLowerCase().includes(term) || String(i.total).includes(term);
+    });
+    document.getElementById("cnt").textContent = items.length + " invoice" + (items.length===1?"":"s");
+    if(items.length === 0){
+      list.innerHTML = `<div class="empty-state"><div class="ico">${ICON.receipt}</div><div class="title">No sales</div><div class="sub">Try another filter</div></div>`;
+      return;
+    }
+    list.innerHTML = items.map(inv => {
+      const modes = [];
+      if(inv.payments.cash) modes.push("Cash");
+      if(inv.payments.upi) modes.push("UPI");
+      if(inv.payments.card) modes.push("Card");
+      if(inv.payments.credit) modes.push("Credit");
+      return `<a class="row" href="invoice.html?no=${encodeURIComponent(inv.no)}">
+        <div class="thumb">${ICON.receipt}</div>
+        <div class="main">
+          <div class="title">${inv.no}</div>
+          <div class="meta">${new Date(inv.at).toLocaleString("en-IN")} · ${modes.join(" + ")||"—"}</div>
+        </div>
+        <div class="right"><div class="price">${fmt(inv.total)}</div></div>
+      </a>`;
+    }).join("");
+  }
+  render();
+</script>
+</body>
+</html>

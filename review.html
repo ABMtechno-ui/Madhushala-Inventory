@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Review Sale — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="cart.html" id="backBtn" aria-label="Back"></a>
+    <div class="flex1"><h1>Review Sale</h1></div>
+  </header>
+
+  <div class="review-total">
+    <div class="kicker">Grand Total</div>
+    <div class="big-amount" id="grandTotal">₹0</div>
+    <div class="sub-amount" id="grandSub">0 items · Inclusive of taxes</div>
+  </div>
+
+  <div class="section-label" style="padding:16px 16px 8px">Items</div>
+  <div id="items"></div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 16px 8px">
+    <div class="section-label" style="margin:0">Payment</div>
+    <div class="sub" style="font-size:11px;color:var(--fg2)">Split supported</div>
+  </div>
+
+  <div>
+    <a class="pay-row" href="pay.html?m=cash">
+      <div class="ico" id="iCash"></div>
+      <div class="label">Cash</div>
+      <div class="v" id="vCash">₹0</div>
+      <span id="cChev"></span>
+    </a>
+    <a class="pay-row" href="pay.html?m=upi">
+      <div class="ico" id="iUpi"></div>
+      <div class="label">UPI</div>
+      <div class="v" id="vUpi">₹0</div>
+      <span id="uChev"></span>
+    </a>
+    <a class="pay-row" href="pay.html?m=card">
+      <div class="ico" id="iCard"></div>
+      <div class="label">Card</div>
+      <div class="v" id="vCard">₹0</div>
+      <span id="dChev"></span>
+    </a>
+  </div>
+
+  <div class="summary-grid">
+    <div class="cell"><div class="label">Total</div><div class="value" id="sTotal">₹0</div></div>
+    <div class="cell"><div class="label">Paid</div><div class="value success" id="sPaid">₹0</div></div>
+    <div class="cell"><div class="label">Balance</div><div class="value" id="sBal">₹0</div></div>
+  </div>
+
+  <div class="flex1"></div>
+  <div class="bottom-bar">
+    <button class="btn" id="completeBtn" disabled>ADD PAYMENT</button>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  document.getElementById("iCash").innerHTML = ICON.cash;
+  document.getElementById("iUpi").innerHTML  = ICON.upi;
+  document.getElementById("iCard").innerHTML = ICON.card;
+  document.getElementById("cChev").innerHTML = ICON.chev;
+  document.getElementById("uChev").innerHTML = ICON.chev;
+  document.getElementById("dChev").innerHTML = ICON.chev;
+
+  const cart = getCart();
+  if(cart.length === 0){ location.replace("create-sale.html"); }
+
+  const total = cartTotal();
+  document.getElementById("grandTotal").textContent = fmt(total);
+  document.getElementById("grandSub").textContent   = cart.length + " item" + (cart.length!==1?"s":"") + " · Inclusive of taxes";
+  document.getElementById("sTotal").textContent     = fmt(total);
+
+  document.getElementById("items").innerHTML = cart.map(i => `
+    <div class="line">
+      <div class="main flex1">
+        <div class="name">${i.name}</div>
+        <div class="sub">Qty ${i.qty} × ${fmt(i.price)}</div>
+      </div>
+      <div class="amt">${fmt(i.price * i.qty)}</div>
+    </div>`).join("");
+
+  function refresh(){
+    const p = getPayments();
+    document.getElementById("vCash").textContent = fmt(p.cash); document.getElementById("vCash").classList.toggle("zero", p.cash===0);
+    document.getElementById("vUpi").textContent  = fmt(p.upi);  document.getElementById("vUpi").classList.toggle("zero", p.upi===0);
+    document.getElementById("vCard").textContent = fmt(p.card); document.getElementById("vCard").classList.toggle("zero", p.card===0);
+
+    const paid = p.cash + p.upi + p.card;
+    const bal = total - paid;
+    document.getElementById("sPaid").textContent = fmt(paid);
+    const sBal = document.getElementById("sBal");
+    sBal.textContent = fmt(Math.max(0, bal));
+    sBal.classList.remove("success","warn");
+    sBal.classList.add(bal === 0 ? "success" : "warn");
+
+    const btn = document.getElementById("completeBtn");
+    if(bal === 0 && total > 0){
+      btn.disabled = false; btn.textContent = "COMPLETE SALE";
+    } else {
+      btn.disabled = true;  btn.textContent = "ADD PAYMENT · " + fmt(Math.max(0, bal)) + " LEFT";
+    }
+  }
+
+  document.getElementById("completeBtn").addEventListener("click", () => {
+    const p = getPayments();
+    const inv = {
+      no: "MS" + Date.now().toString().slice(-7),
+      items: cart,
+      payments: p,
+      total: total,
+      at: new Date().toISOString()
+    };
+    saveInvoice(inv);
+    bumpToday(total);
+    clearCart();
+    location.href = "success.html";
+  });
+
+  refresh();
+</script>
+</body>
+</html>

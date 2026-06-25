@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Dashboard — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#FFFFFF" />
+<link rel="apple-touch-icon" href="logo.png" />
+
+<script>
+  if (!sessionStorage.getItem("splash_seen")) {
+    sessionStorage.setItem("splash_seen", "true");
+    window.location.replace("splash.html"); // Assuming your splash file is named splash.html
+  }
+</script>
+</head>
+<body>
+<div class="app">
+
+  <div class="brand">
+    <img src="logo.png" alt="" />
+    <div class="flex1">
+      <div class="name" id="storeName"></div>
+      <div class="meta" id="storeMeta"></div>
+    </div>
+    <div class="actions">
+      <button class="icon-btn" id="bellBtn" aria-label="Notifications"></button>
+      <button class="avatar" id="userInit"></button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">Today's Sales</div>
+    <div class="kpi-grid">
+      <div class="kpi accent">
+        <div class="label">Today's Sales</div>
+        <div class="value" id="kSales">₹0</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Today's Bills</div>
+        <div class="value" id="kBills">0</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Cash</div>
+        <div class="value" id="kCash">₹0</div>
+      </div>
+      <div class="kpi">
+        <div class="label">UPI</div>
+        <div class="value" id="kUpi">₹0</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Card</div>
+        <div class="value" id="kCard">₹0</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Credit Sale</div>
+        <div class="value" id="kCredit">₹0</div>
+      </div>
+      <div class="kpi danger">
+        <div class="label">Expenses</div>
+        <div class="value" id="kExp">₹0</div>
+      </div>
+      <div class="kpi success">
+        <div class="label">Cash In Hand</div>
+        <div class="value" id="kCih">₹0</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" style="padding-top:0">
+    <div class="section-label">Stock</div>
+    <div class="stock-grid">
+      <div class="cell"><div class="v" id="sProducts">0</div><div class="l">Products</div></div>
+      <div class="cell"><div class="v" id="sUnits">0</div><div class="l">In Stock</div></div>
+      <div class="cell warn"><div class="v" id="sLow">0</div><div class="l">Low</div></div>
+      <div class="cell bad"><div class="v" id="sOut">0</div><div class="l">Out</div></div>
+    </div>
+  </div>
+
+  <div class="section" style="padding-top:0">
+    <div class="section-label">Quick Actions</div>
+    <div class="tiles">
+      <a class="tile accent" href="create-sale.html"><span id="iSale"></span>Sale Entry</a>
+      <a class="tile" href="stock.html"><span id="iInv"></span>Inventory</a>
+      <a class="tile" href="products.html"><span id="iProd"></span>Products</a>
+      <a class="tile" href="sales.html"><span id="iHist"></span>Sales History</a>
+      <a class="tile" href="reports.html"><span id="iRep"></span>Reports</a>
+      <a class="tile" href="settings.html"><span id="iSet"></span>Settings</a>
+    </div>
+  </div>
+
+  <div class="section" style="padding-top:0">
+    <div class="section-label">Recent Sales <a href="sales.html" class="link">View all →</a></div>
+    <div class="list" id="recent" style="border:1px solid var(--border)"></div>
+  </div>
+
+  <div class="bottom-bar">
+    <a class="btn" href="create-sale.html">NEW SALE ENTRY</a>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("storeName").textContent = STORE.name;
+  document.getElementById("storeMeta").textContent = STORE.location + " · " + todayStr();
+  document.getElementById("bellBtn").innerHTML = ICON.bell;
+  document.getElementById("userInit").textContent = STORE.user.charAt(0);
+
+  document.getElementById("iSale").innerHTML = ICON.bolt;
+  document.getElementById("iInv").innerHTML = ICON.box;
+  document.getElementById("iProd").innerHTML = ICON.bottle;
+  document.getElementById("iHist").innerHTML = ICON.history;
+  document.getElementById("iRep").innerHTML = ICON.chart;
+  document.getElementById("iSet").innerHTML = ICON.settings;
+
+  const t = getToday();
+  function setMoney(id, n){ animateCount(document.getElementById(id), n, { prefix:"₹" }); }
+  function setNum(id, n){ animateCount(document.getElementById(id), n); }
+  setMoney("kSales", t.sales);
+  setNum("kBills", t.bills);
+  setMoney("kCash", t.cash);
+  setMoney("kUpi", t.upi);
+  setMoney("kCard", t.card);
+  setMoney("kCredit", t.credit);
+  setMoney("kExp", t.expenses);
+  setMoney("kCih", t.cashInHand);
+
+  const s = stockSummary();
+  setNum("sProducts", s.products);
+  setNum("sUnits", s.units);
+  setNum("sLow", s.low);
+  setNum("sOut", s.out);
+
+  const recent = getInvoices().slice(0,10);
+  const recentEl = document.getElementById("recent");
+  if(recent.length === 0){
+    recentEl.innerHTML = `<div class="empty-state" style="padding:32px 16px"><div class="title">No sales yet</div><div class="sub">Tap NEW SALE ENTRY to start</div></div>`;
+  } else {
+    recentEl.innerHTML = recent.map(inv => {
+      const modes = [];
+      if(inv.payments.cash) modes.push("Cash");
+      if(inv.payments.upi) modes.push("UPI");
+      if(inv.payments.card) modes.push("Card");
+      if(inv.payments.credit) modes.push("Credit");
+      const time = new Date(inv.at).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"});
+      return `<a class="row" href="invoice.html?no=${encodeURIComponent(inv.no)}">
+        <div class="thumb">${ICON.receipt}</div>
+        <div class="main">
+          <div class="title">${inv.no}</div>
+          <div class="meta">${time} · ${modes.join(" + ") || "—"}</div>
+        </div>
+        <div class="right"><div class="price">${fmt(inv.total)}</div><div class="stock">Posted</div></div>
+      </a>`;
+    }).join("");
+  }
+
+  document.getElementById("bellBtn").onclick = () => toast("No new notifications");
+  document.getElementById("userInit").onclick = () => location.href = "settings.html";
+</script>
+</body>
+</html>

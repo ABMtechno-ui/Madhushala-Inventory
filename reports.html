@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Reports — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+  /* Pixel-perfect Report Overrides based on mockup */
+  .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--fg2);
+    margin-bottom: 12px;
+  }
+  
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+  
+  .kpi {
+    background: var(--bg);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .kpi.accent { background: #fffdf5; } /* Very subtle yellow from mockup */
+  
+  .kpi .label {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--fg2);
+    font-weight: 500;
+  }
+  
+  .kpi .value {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  
+  .kpi .value.success { color: var(--success); }
+  .kpi .value.danger { color: var(--danger); }
+
+  /* Chart Layout */
+  .chart-box {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    height: 160px;
+    padding: 16px 12px 8px 12px;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  
+  .bar-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    height: 100%;
+  }
+
+  .bar-fill {
+    width: 100%;
+    background: var(--primary);
+    border-radius: 2px 2px 0 0;
+    transition: height 0.4s ease;
+    position: relative;
+  }
+  
+  .bar-val {
+    position: absolute;
+    top: -18px;
+    left: -50%;
+    right: -50%;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+
+  .bar-lbl {
+    font-size: 10px;
+    color: var(--fg2);
+    font-weight: 500;
+  }
+
+  /* Simple Empty State */
+  .empty-simple {
+    padding: 32px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--primary);
+    background: var(--bg);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="index.html" id="backBtn"></a>
+    <div class="flex1">
+      <h1>Reports</h1>
+      <div class="sub" id="sub">0 bills</div>
+    </div>
+  </header>
+
+  <div class="tabs" style="grid-template-columns:repeat(3,1fr)">
+    <button class="tab active" data-t="today">Today</button>
+    <button class="tab" data-t="week">7 Days</button>
+    <button class="tab" data-t="month">Month</button>
+  </div>
+
+  <div class="section">
+    <div class="section-label">SALES</div>
+    <div class="kpi-grid">
+      <div class="kpi accent"><div class="label">TOTAL SALE</div><div class="value" id="rTotal">₹0</div></div>
+      <div class="kpi"><div class="label">BILLS</div><div class="value" id="rBills">0</div></div>
+      <div class="kpi"><div class="label">CASH IN HAND</div><div class="value success" id="rCih">₹0</div></div>
+      <div class="kpi"><div class="label">EXPENSES</div><div class="value danger" id="rExp">₹0</div></div>
+    </div>
+  </div>
+
+  <div class="section" style="padding-top:0">
+    <div class="section-label">PAYMENT BREAKDOWN</div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="label">CASH</div><div class="value" id="pCash">₹0</div></div>
+      <div class="kpi"><div class="label">UPI</div><div class="value" id="pUpi">₹0</div></div>
+      <div class="kpi"><div class="label">CARD</div><div class="value" id="pCard">₹0</div></div>
+      <div class="kpi"><div class="label">CREDIT</div><div class="value" id="pCredit">₹0</div></div>
+    </div>
+  </div>
+
+  <div class="section" style="padding-top:0">
+    <div class="section-label">SALES TREND (LAST 7 DAYS)</div>
+    <div class="chart-box" id="chart"></div>
+  </div>
+
+  <div class="section" style="padding-top:0; padding-bottom:32px;">
+    <div class="section-label">TOP SELLING PRODUCTS</div>
+    <div class="list" id="top" style="border:1px solid var(--border)"></div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  let mode = "today";
+  
+  document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    t.classList.add("active"); 
+    mode = t.dataset.t; 
+    render();
+  });
+
+  function rangeStart(){
+    const d = new Date(); d.setHours(0,0,0,0);
+    if(mode === "today") return d;
+    if(mode === "week"){ const w = new Date(d); w.setDate(d.getDate()-6); return w; }
+    const m = new Date(d); m.setDate(1); return m;
+  }
+
+  function shortFmt(n) {
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+    return n;
+  }
+
+  function render(){
+    const start = rangeStart();
+    const invs = getInvoices().filter(i => new Date(i.at) >= start);
+    let total = 0, cash = 0, upi = 0, card = 0, credit = 0, exp = 0;
+    const counts = {};
+    
+    invs.forEach(i => {
+      total += i.total; exp += i.expenseTotal || 0;
+      cash += i.payments.cash||0; upi += i.payments.upi||0; card += i.payments.card||0; credit += i.payments.credit||0;
+      i.items.forEach(li => { counts[li.id] = (counts[li.id]||0) + li.saleQty; });
+    });
+    
+    document.getElementById("rTotal").textContent = fmt(total); 
+    document.getElementById("rBills").textContent = invs.length;
+    document.getElementById("rExp").textContent = fmt(exp); 
+    document.getElementById("rCih").textContent = fmt(cash - exp);
+    document.getElementById("pCash").textContent = fmt(cash); 
+    document.getElementById("pUpi").textContent = fmt(upi); 
+    document.getElementById("pCard").textContent = fmt(card); 
+    document.getElementById("pCredit").textContent = fmt(credit);
+    document.getElementById("sub").textContent = invs.length + " bills";
+
+    // Chart logic matching the flat baseline mockup
+    const days = [];
+    for(let k=6; k>=0; k--){
+      const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-k);
+      const next = new Date(d); next.setDate(d.getDate()+1);
+      const sum = getInvoices().filter(i => new Date(i.at) >= d && new Date(i.at) < next).reduce((s,i)=>s+i.total,0);
+      days.push({ d, sum });
+    }
+    
+    const max = Math.max(1, ...days.map(d => d.sum));
+    document.getElementById("chart").innerHTML = days.map(x => `
+      <div class="bar-col">
+        <div class="bar-fill" style="height:${Math.max(2, (x.sum/max)*100)}%">
+          ${x.sum > 0 ? `<div class="bar-val">${shortFmt(x.sum)}</div>` : ''}
+        </div>
+        <div class="bar-lbl">${x.d.toLocaleDateString("en-IN",{weekday:"short"})}</div>
+      </div>
+    `).join("");
+
+    // Top selling logic with simple empty state
+    const top = Object.entries(counts).map(([id,n]) => ({ p:getProduct(id), n })).filter(x=>x.p).sort((a,b)=>b.n-a.n).slice(0,5);
+    const topEl = document.getElementById("top");
+    topEl.innerHTML = top.length === 0
+      ? `<div class="empty-simple">No data</div>`
+      : top.map(x => `<div class="row">
+          <div class="thumb">${ICON.bottle}</div>
+          <div class="main"><div class="title">${x.p.name}</div><div class="meta">${x.p.brand}</div></div>
+          <div class="right"><div class="price" style="font-size:15px">${x.n}</div><div class="stock">Sold</div></div>
+        </div>`).join("");
+  }
+  render();
+</script>
+</body>
+</html>

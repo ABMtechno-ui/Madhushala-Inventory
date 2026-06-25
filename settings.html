@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Settings — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="index.html" id="backBtn"></a>
+    <div class="flex1"><h1>Settings</h1></div>
+  </header>
+
+  <div class="list">
+    <button class="row" data-act="store"><div class="thumb"></div><div class="main"><div class="title">Store Information</div><div class="meta" id="storeMeta"></div></div></button>
+    <button class="row" data-act="printer"><div class="thumb"></div><div class="main"><div class="title">Printer</div><div class="meta">Not configured</div></div></button>
+    <button class="row" data-act="tax"><div class="thumb"></div><div class="main"><div class="title">Tax</div><div class="meta">GST 0% (manual)</div></div></button>
+    <button class="row" data-act="users"><div class="thumb"></div><div class="main"><div class="title">Users</div><div class="meta">1 user</div></div></button>
+    <button class="row" data-act="backup"><div class="thumb"></div><div class="main"><div class="title">Backup</div><div class="meta">Export data as JSON</div></div></button>
+    <button class="row" data-act="reset"><div class="thumb"></div><div class="main"><div class="title" style="color:var(--danger)">Reset Today's Data</div><div class="meta">Clear today's sales and expenses</div></div></button>
+    <button class="row" data-act="logout"><div class="thumb"></div><div class="main"><div class="title">Logout</div></div></button>
+  </div>
+
+  <div class="flex1"></div>
+  <div class="bottom-bar" style="text-align:center">
+    <div style="font-size:11px;color:var(--fg2)">Madhushala POS · v1.0</div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  // Fill thumbs with icons
+  const icons = [ICON.box, ICON.print, ICON.receipt, ICON.user, ICON.save, ICON.trash, ICON.back];
+  document.querySelectorAll(".row .thumb").forEach((t,i) => t.innerHTML = icons[i] || ICON.box);
+  document.getElementById("storeMeta").textContent = STORE.name + " · " + STORE.location;
+
+  document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+    const a = b.dataset.act;
+    if(a === "backup"){
+      const data = { products: PRODUCTS, today: getToday(), invoices: getInvoices() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
+      const u = document.createElement("a");
+      u.href = URL.createObjectURL(blob); u.download = "madhushala-backup.json"; u.click();
+      toast("Backup downloaded");
+    } else if(a === "reset"){
+      if(confirm("Reset today's sales and expenses?")){
+        localStorage.removeItem("ms_today");
+        toast("Today reset");
+      }
+    } else if(a === "logout"){
+      if(confirm("Logout?")){ sessionStorage.clear(); location.href = "splash.html"; }
+    } else {
+      toast("Coming soon");
+    }
+  });
+</script>
+</body>
+</html>

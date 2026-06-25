@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Sale Posted — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <div class="success-wrap">
+    <div class="success-check" id="check"></div>
+    <div class="success-title">Sale Posted Successfully</div>
+    <div class="success-sub">The invoice has been generated</div>
+    <div class="inv-no">Invoice <b id="invNo"></b></div>
+  </div>
+  <div class="bottom-bar" style="display:flex;flex-direction:column;gap:8px">
+    <a class="btn" id="viewBtn">VIEW INVOICE</a>
+    <div class="btn-row">
+      <a class="btn secondary" href="create-sale.html">NEW SALE</a>
+      <a class="btn secondary" href="index.html">DASHBOARD</a>
+    </div>
+  </div>
+</div>
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("check").innerHTML = ICON.check;
+  const no = new URLSearchParams(location.search).get("no") || (lastInvoice()||{}).no || "";
+  document.getElementById("invNo").textContent = no;
+  document.getElementById("viewBtn").href = "invoice.html?no=" + encodeURIComponent(no);
+</script>
+</body>
+</html>

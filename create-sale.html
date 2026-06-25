@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Create Sale — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="index.html" id="backBtn" aria-label="Back"></a>
+    <div class="flex1">
+      <h1>Create Sale</h1>
+      <input type="date" id="saleDate" class="date-input" />
+    </div>
+    <button class="icon-btn" id="scanBtn" aria-label="Scan"></button>
+  </header>
+
+  <div class="search-wrap" style="top:60px">
+    <div class="search">
+      <span id="iSearch"></span>
+      <input id="q" placeholder="Search name, brand, barcode, SKU" autocomplete="off" />
+    </div>
+  </div>
+
+  <div class="list" id="prodList"></div>
+
+  <div class="runbar">
+    <div>
+      <div class="l">Products</div>
+      <div class="v" id="rProducts">0</div>
+    </div>
+    <div style="text-align:right">
+      <div class="l">Total</div>
+      <div class="v" id="rTotal">₹0</div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <button class="btn" id="proceedBtn" disabled>PROCEED TO PAYMENT</button>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  document.getElementById("scanBtn").innerHTML = ICON.barcode;
+  document.getElementById("iSearch").innerHTML = ICON.search;
+
+  // --- NAYA DATE LOGIC START ---
+  const dateInput = document.getElementById("saleDate");
+  if (dateInput) {
+    // Check agar pehle se koi date session mein hai, warna aaj ki date lo
+    let savedDate = sessionStorage.getItem("ms_sale_date");
+    if (!savedDate) {
+      const today = new Date();
+      savedDate = today.getFullYear() + '-' + 
+                  String(today.getMonth() + 1).padStart(2, '0') + '-' + 
+                  String(today.getDate()).padStart(2, '0');
+      sessionStorage.setItem("ms_sale_date", savedDate);
+    }
+    
+    // Input box me date set karo
+    dateInput.value = savedDate;
+
+    // Jab date change ho, toh session me update karo
+    dateInput.addEventListener("change", (e) => {
+      sessionStorage.setItem("ms_sale_date", e.target.value);
+      toast("Date set to " + e.target.value);
+    });
+  }
+  // --- NAYA DATE LOGIC END ---
+
+  const listEl = document.getElementById("prodList");
+  const qEl = document.getElementById("q");
+  let openId = null;
+  let draft = {}; // per-product local field state until OK
+
+  function getLine(id){
+    return getCart().find(l => l.id === id);
+  }
+
+  function render(){
+    const q = qEl.value.trim().toLowerCase();
+    const items = PRODUCTS.filter(p => {
+      if(!q) return true;
+      return (p.name+" "+p.brand+" "+p.category+" "+(p.barcode||"")).toLowerCase().includes(q);
+    });
+    if(items.length === 0){
+      listEl.innerHTML = `<div class="empty-state" style="padding:48px 16px"><div class="ico">${ICON.search}</div><div class="title">No products found</div><div class="sub">Try a different search</div></div>`;
+      return;
+    }
+    listEl.innerHTML = items.map(p => {
+      const line = getLine(p.id);
+      const isOpen = openId === p.id;
+      const inCart = !!line;
+      const stockCls = p.stock===0 ? "out" : (p.stock<30 ? "warn" : "");
+      const stockTxt = p.stock===0 ? "Out of stock" : ("Stock: " + p.stock);
+      const opening = p.stock + (line ? line.saleQty : 0); // reflect "true" opening at start of day for this session
+      const d = draft[p.id] || {
+        opening: opening,
+        closing: line ? (opening - line.saleQty) : opening,
+        saleQty: line ? line.saleQty : 0,
+        rate: line ? line.rate : p.price
+      };
+      const amount = d.saleQty * d.rate;
+      return `
+      <div class="acc ${isOpen?'open':''}" data-id="${p.id}">
+        <button class="head" data-act="toggle" data-id="${p.id}">
+          <div class="thumb" style="width:40px;height:40px;border:1px solid var(--border);background:var(--muted);display:flex;align-items:center;justify-content:center">${ICON.bottle}</div>
+          <div class="main" style="flex:1;min-width:0">
+            <div class="title">${p.name}</div>
+            <div class="meta">${p.brand} · ${p.size}${inCart?` · <b style="color:var(--success)">In cart: ${line.saleQty}</b>`:''}</div>
+            <div class="price-line"><span class="price">${fmt(p.price)}</span><span class="stock ${stockCls}">${stockTxt}</span></div>
+          </div>
+          <span class="chev">${ICON.chevDown}</span>
+        </button>
+        <div class="body">
+          <div class="field-grid">
+            <div class="field"><label>Opening Stock</label><input type="number" data-id="${p.id}" data-k="opening" value="${d.opening}" readonly /></div>
+            <div class="field"><label>Closing Stock</label><input type="number" data-id="${p.id}" data-k="closing" value="${d.closing}" min="0" /></div>
+            <div class="field"><label>Sale Qty</label><input type="number" data-id="${p.id}" data-k="saleQty" value="${d.saleQty}" min="0" /></div>
+            <div class="field"><label>Rate (₹)</label><input type="number" data-id="${p.id}" data-k="rate" value="${d.rate}" min="0" /></div>
+            <div class="field amount" style="grid-column:span 2"><label>Amount</label><input type="text" value="${fmt(amount)}" data-id="${p.id}" data-k="amount" readonly /></div>
+          </div>
+          <div class="btn-row" style="margin-top:12px">
+            ${inCart ? `<button class="btn secondary" data-act="remove" data-id="${p.id}">Remove</button>` : ''}
+            <button class="btn" data-act="ok" data-id="${p.id}" ${d.saleQty<=0?'disabled':''}>OK</button>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  function updateRun(){
+    document.getElementById("rProducts").textContent = cartCount();
+    document.getElementById("rTotal").textContent = fmt(cartTotal());
+    document.getElementById("proceedBtn").disabled = cartCount() === 0;
+  }
+
+  function ensureDraft(id){
+    if(!draft[id]){
+      const p = getProduct(id);
+      const line = getLine(id);
+      const opening = p.stock + (line ? line.saleQty : 0);
+      draft[id] = {
+        opening,
+        closing: line ? opening - line.saleQty : opening,
+        saleQty: line ? line.saleQty : 0,
+        rate: line ? line.rate : p.price
+      };
+    }
+    return draft[id];
+  }
+
+  listEl.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if(!btn) return;
+    const id = btn.dataset.id;
+    const act = btn.dataset.act;
+    if(act === "toggle"){
+      openId = openId === id ? null : id;
+      if(openId) ensureDraft(openId);
+      render();
+    } else if(act === "ok"){
+      const d = draft[id];
+      const p = getProduct(id);
+      if(d.saleQty <= 0){ toast("Enter quantity"); return; }
+      if(d.saleQty > d.opening){ toast("Exceeds opening stock"); return; }
+      upsertCartLine({
+        id, name:p.name, size:p.size,
+        opening:d.opening, closing:d.closing,
+        saleQty:d.saleQty, rate:d.rate, amount:d.saleQty*d.rate
+      });
+      openId = null;
+      delete draft[id];
+      toast("Added");
+      render(); updateRun();
+    } else if(act === "remove"){
+      removeCartLine(id);
+      openId = null;
+      delete draft[id];
+      render(); updateRun();
+    }
+  });
+
+  listEl.addEventListener("input", e => {
+    const i = e.target.closest("input");
+    if(!i || !i.dataset.k) return;
+    const id = i.dataset.id;
+    const k = i.dataset.k;
+    const d = ensureDraft(id);
+    const v = Math.max(0, parseInt(i.value||"0",10));
+    if(k === "closing"){
+      d.closing = Math.min(d.opening, v);
+      d.saleQty = Math.max(0, d.opening - d.closing);
+    } else if(k === "saleQty"){
+      d.saleQty = Math.min(d.opening, v);
+      d.closing = d.opening - d.saleQty;
+    } else if(k === "rate"){
+      d.rate = v;
+    }
+    // partial re-render of fields in this acc only:
+    const acc = i.closest(".acc");
+    acc.querySelector('input[data-k="closing"]').value = d.closing;
+    acc.querySelector('input[data-k="saleQty"]').value = d.saleQty;
+    acc.querySelector('input[data-k="rate"]').value = d.rate;
+    acc.querySelector('input[data-k="amount"]').value = fmt(d.saleQty * d.rate);
+    const okBtn = acc.querySelector('button[data-act="ok"]');
+    if(okBtn) okBtn.disabled = d.saleQty <= 0;
+  });
+
+  qEl.addEventListener("input", () => { render(); });
+
+  document.getElementById("scanBtn").onclick = () => toast("Barcode scanner not available");
+
+  document.getElementById("proceedBtn").onclick = () => {
+    if(cartCount() === 0) return;
+    location.href = "pay.html";
+  };
+
+  render(); updateRun();
+</script>
+</body>
+</html>

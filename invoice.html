@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Invoice — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+<style>
+@media print{
+  body{background:#fff}
+  .app{box-shadow:none;max-width:100%}
+  .header,.share-grid,.bottom-bar{display:none !important}
+  .invoice-card{border:none;padding:0;margin:0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="index.html" id="backBtn" aria-label="Back"></a>
+    <div class="flex1"><h1>Invoice</h1></div>
+  </header>
+
+  <div class="invoice-card" id="invCard"></div>
+
+  <div class="share-grid">
+    <button class="share-tile" id="bPrint"><span id="iPrint"></span>Print</button>
+    <button class="share-tile" id="bPdf"><span id="iPdf"></span>PDF</button>
+    <button class="share-tile" id="bWa"><span id="iWa"></span>WhatsApp</button>
+    <button class="share-tile" id="bSave"><span id="iSave"></span>Save</button>
+  </div>
+
+  <div class="flex1"></div>
+  <div class="bottom-bar">
+    <a class="btn" href="index.html">DONE</a>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  document.getElementById("iPrint").innerHTML = ICON.print;
+  document.getElementById("iPdf").innerHTML   = ICON.pdf;
+  document.getElementById("iWa").innerHTML    = ICON.chat;
+  document.getElementById("iSave").innerHTML  = ICON.save;
+
+  const reqNo = new URLSearchParams(location.search).get("no");
+  let inv = null;
+  if(reqNo){ inv = getInvoices().find(i => i.no === reqNo); }
+  if(!inv) inv = lastInvoice();
+  if(!inv){ location.replace("index.html"); }
+
+  const received = (inv.payments.cash||0)+(inv.payments.upi||0)+(inv.payments.card||0)+(inv.payments.credit||0);
+
+  document.getElementById("invCard").innerHTML = `
+    <div class="top">
+      <img src="logo.png" alt="" />
+      <div class="flex1">
+        <div style="font-size:15px;font-weight:600">${STORE.name}</div>
+        <div style="font-size:11px;color:var(--fg2)">Liquor &amp; Wine · GSTIN ${STORE.gstin}</div>
+      </div>
+    </div>
+    <hr class="hr"/>
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--fg2)">
+      <div>Invoice ${inv.no}</div><div>${new Date(inv.at).toLocaleString("en-IN")}</div>
+    </div>
+    <div style="margin-top:16px">
+      ${inv.items.map(i => `
+        <div class="kv" style="align-items:flex-start">
+          <div class="k" style="color:var(--fg)">
+            <div style="font-weight:500">${i.name}</div>
+            <div style="font-size:11px;color:var(--fg2);margin-top:2px">${i.saleQty} × ${fmt(i.rate)} · ${i.size}</div>
+          </div>
+          <div class="v" style="font-weight:600">${fmt(i.amount)}</div>
+        </div>`).join("")}
+    </div>
+    <hr class="hr"/>
+    <div class="kv bold"><div class="k">Grand Total</div><div class="v">${fmt(inv.total)}</div></div>
+    <hr class="hr"/>
+    <div class="kv"><div class="k">Cash</div><div class="v">${fmt(inv.payments.cash||0)}</div></div>
+    <div class="kv"><div class="k">UPI</div><div class="v">${fmt(inv.payments.upi||0)}</div></div>
+    <div class="kv"><div class="k">Card</div><div class="v">${fmt(inv.payments.card||0)}</div></div>
+    <div class="kv"><div class="k">Credit</div><div class="v">${fmt(inv.payments.credit||0)}</div></div>
+    <div class="kv"><div class="k">Received</div><div class="v">${fmt(received)}</div></div>
+    ${inv.expenses && inv.expenses.length ? `
+      <hr class="hr"/>
+      <div style="font-size:11px;color:var(--fg2);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px">Expenses</div>
+      ${inv.expenses.map(e => `<div class="kv"><div class="k">${e.remarks||"—"}</div><div class="v">${fmt(e.amount)}</div></div>`).join("")}
+      <div class="kv bold"><div class="k">Expense Total</div><div class="v">${fmt(inv.expenseTotal||0)}</div></div>
+    ` : ''}
+  `;
+
+  document.getElementById("bPrint").onclick = () => window.print();
+  document.getElementById("bPdf").onclick = () => { toast("Use Print → Save as PDF"); setTimeout(()=>window.print(), 400); };
+  document.getElementById("bWa").onclick = () => {
+    const txt = encodeURIComponent(
+      STORE.name + " Invoice " + inv.no + "\n" +
+      inv.items.map(i => "• " + i.name + " x" + i.saleQty + " = " + fmt(i.amount)).join("\n") +
+      "\nTotal: " + fmt(inv.total)
+    );
+    window.open("https://wa.me/?text=" + txt, "_blank");
+  };
+  document.getElementById("bSave").onclick = () => {
+    const blob = new Blob([JSON.stringify(inv, null, 2)], { type:"application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "invoice-" + inv.no + ".json";
+    a.click();
+    toast("Invoice saved");
+  };
+</script>
+</body>
+</html>

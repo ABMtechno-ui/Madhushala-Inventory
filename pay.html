@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Payment — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="create-sale.html" id="backBtn" aria-label="Back"></a>
+    <div class="flex1"><h1>Payment & Settlement</h1><div class="sub" id="bills"></div></div>
+  </header>
+
+  <div class="amt-card">
+    <div class="kicker">Total Sale</div>
+    <div class="big" id="totalBig">₹0</div>
+  </div>
+
+  <div class="pay-list" id="payList"></div>
+
+  <div class="summary-grid">
+    <div class="cell"><div class="label">Received</div><div class="value" id="vReceived">₹0</div></div>
+    <div class="cell"><div class="label">Balance</div><div class="value" id="vBalance">₹0</div></div>
+    <div class="cell"><div class="label">Expenses</div><div class="value danger" id="vExp">₹0</div></div>
+    <div class="cell"><div class="label">Cash In Hand</div><div class="value success" id="vCih">₹0</div></div>
+  </div>
+
+  <div class="section">
+    <button class="btn secondary" id="expBtn" style="display:flex;gap:8px"><span id="iExp"></span>Add Expense</button>
+    <div id="expList" style="margin-top:10px"></div>
+  </div>
+
+  <div class="flex1"></div>
+  <div class="bottom-bar">
+    <button class="btn success" id="postBtn" disabled>POST SALE</button>
+  </div>
+</div>
+
+<!-- Expense modal -->
+<div class="modal-back" id="expModal">
+  <div class="modal">
+    <div class="mhead"><div class="title">Add Expense</div><button class="icon-btn" id="mClose"></button></div>
+    <div class="mbody">
+      <input id="eAmt" type="number" placeholder="Amount (₹)" min="0" />
+      <textarea id="eRem" placeholder="Remarks (optional)"></textarea>
+    </div>
+    <div class="mfoot">
+      <button class="btn secondary" id="eCancel">Cancel</button>
+      <button class="btn" id="eOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  document.getElementById("iExp").innerHTML = ICON.expense;
+  document.getElementById("mClose").innerHTML = ICON.close;
+
+  const cart = getCart();
+  if(cart.length === 0){ location.replace("create-sale.html"); }
+
+  const total = cartTotal();
+  document.getElementById("totalBig").textContent = fmt(total);
+  document.getElementById("bills").textContent = cart.length + " line item" + (cart.length>1?"s":"");
+
+  const methods = [
+    {k:"cash",   label:"Cash",   icon:ICON.cash},
+    {k:"upi",    label:"UPI",    icon:ICON.upi},
+    {k:"card",   label:"Card",   icon:ICON.card},
+    {k:"credit", label:"Credit", icon:ICON.credit}
+  ];
+
+  let pay = getPayments();
+  // Pre-fill cash with total on first visit if nothing entered
+  if(!pay.cash && !pay.upi && !pay.card && !pay.credit){
+    pay = { cash: total, upi:0, card:0, credit:0 };
+    setPayments(pay);
+  }
+
+  const payList = document.getElementById("payList");
+  payList.innerHTML = methods.map(m => `
+    <div class="pay-line">
+      <div class="ico">${m.icon}</div>
+      <div class="label">${m.label}</div>
+      <input type="number" min="0" data-k="${m.k}" value="${pay[m.k]||0}" />
+    </div>
+  `).join("");
+
+  payList.addEventListener("input", e => {
+    const i = e.target.closest("input"); if(!i) return;
+    pay[i.dataset.k] = Math.max(0, Number(i.value)||0);
+    setPayments(pay);
+    refresh();
+  });
+
+  function refresh(){
+    const received = (pay.cash||0)+(pay.upi||0)+(pay.card||0)+(pay.credit||0);
+    const balance = total - received;
+    const expTotal = draftExpenseTotal();
+    const cihToday = getToday().cashInHand;
+    const cih = cihToday + (pay.cash||0) - expTotal;
+    document.getElementById("vReceived").textContent = fmt(received);
+    const vb = document.getElementById("vBalance");
+    vb.textContent = fmt(Math.max(0, balance));
+    vb.classList.toggle("success", balance === 0);
+    vb.classList.toggle("warn", balance > 0);
+    vb.classList.toggle("danger", balance < 0);
+    document.getElementById("vExp").textContent = fmt(expTotal);
+    document.getElementById("vCih").textContent = fmt(cih);
+    document.getElementById("postBtn").disabled = !(balance === 0 && received === total);
+    renderExps();
+  }
+
+  function renderExps(){
+    const list = getDraftExpenses();
+    const el = document.getElementById("expList");
+    if(list.length === 0){ el.innerHTML = ""; return; }
+    el.innerHTML = list.map((e,i) => `
+      <div class="row" style="border:1px solid var(--border);margin-bottom:6px">
+        <div class="main">
+          <div class="title">${fmt(e.amount)}</div>
+          <div class="meta">${e.remarks || "—"}</div>
+        </div>
+        <button class="icon-btn" data-rm="${i}">${ICON.trash}</button>
+      </div>
+    `).join("");
+    el.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => {
+      const list = getDraftExpenses();
+      list.splice(Number(b.dataset.rm), 1);
+      setDraftExpenses(list); refresh();
+    });
+  }
+
+  /* Expense modal */
+  const modal = document.getElementById("expModal");
+  document.getElementById("expBtn").onclick = () => {
+    document.getElementById("eAmt").value = "";
+    document.getElementById("eRem").value = "";
+    modal.classList.add("show");
+  };
+  document.getElementById("eCancel").onclick = () => modal.classList.remove("show");
+  document.getElementById("mClose").onclick = () => modal.classList.remove("show");
+  document.getElementById("eOk").onclick = () => {
+    const amt = Number(document.getElementById("eAmt").value)||0;
+    const rem = document.getElementById("eRem").value.trim();
+    if(amt <= 0){ toast("Enter amount"); return; }
+    const list = getDraftExpenses();
+    list.push({ amount: amt, remarks: rem });
+    setDraftExpenses(list);
+    modal.classList.remove("show");
+    refresh();
+  };
+
+  document.getElementById("postBtn").onclick = () => {
+    const inv = postSale();
+    location.href = "success.html?no=" + encodeURIComponent(inv.no);
+  };
+
+  refresh();
+</script>
+</body>
+</html>

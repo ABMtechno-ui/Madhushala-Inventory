@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Inventory — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="index.html" id="backBtn"></a>
+    <div class="flex1"><h1>Inventory</h1><div class="sub" id="sub"></div></div>
+  </header>
+
+  <div class="stock-grid" style="margin:0">
+    <div class="cell"><div class="v" id="sProducts">0</div><div class="l">Products</div></div>
+    <div class="cell"><div class="v" id="sUnits">0</div><div class="l">In Stock</div></div>
+    <div class="cell warn"><div class="v" id="sLow">0</div><div class="l">Low</div></div>
+    <div class="cell bad"><div class="v" id="sOut">0</div><div class="l">Out</div></div>
+  </div>
+
+  <div class="tabs" style="grid-template-columns:repeat(3,1fr)">
+    <button class="tab active" data-t="all">All</button>
+    <button class="tab" data-t="low">Low Stock</button>
+    <button class="tab" data-t="out">Out of Stock</button>
+  </div>
+
+  <div class="list" id="list"></div>
+
+  <div class="section">
+    <div class="btn-row">
+      <button class="btn secondary" id="bPurchase">Purchase Entry</button>
+      <button class="btn secondary" id="bAdjust">Stock Adjustment</button>
+    </div>
+  </div>
+
+  <div class="flex1"></div>
+  <div class="bottom-bar"><a class="btn" href="create-sale.html">NEW SALE ENTRY</a></div>
+</div>
+
+<div class="modal-back" id="adjModal">
+  <div class="modal">
+    <div class="mhead"><div class="title" id="aTitle">Stock Adjustment</div><button class="icon-btn" id="aClose"></button></div>
+    <div class="mbody">
+      <select id="aProd" style="height:44px;border:1px solid var(--border);padding:0 10px;background:var(--bg)"></select>
+      <input id="aQty" type="number" placeholder="Quantity (+ to add, - to remove)" />
+      <textarea id="aNote" placeholder="Note"></textarea>
+    </div>
+    <div class="mfoot">
+      <button class="btn secondary" id="aCancel">Cancel</button>
+      <button class="btn" id="aOk">Apply</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  document.getElementById("aClose").innerHTML = ICON.close;
+
+  function refreshSummary(){
+    const s = stockSummary();
+    sProducts.textContent = s.products; sUnits.textContent = s.units;
+    sLow.textContent = s.low; sOut.textContent = s.out;
+    document.getElementById("sub").textContent = s.units + " units total";
+  }
+
+  let tab = "all";
+  document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    t.classList.add("active"); tab = t.dataset.t; render();
+  });
+
+  function render(){
+    let items = PRODUCTS.slice();
+    if(tab === "low") items = items.filter(p => p.stock > 0 && p.stock < 30);
+    if(tab === "out") items = items.filter(p => p.stock === 0);
+    items.sort((a,b) => a.stock - b.stock);
+    const list = document.getElementById("list");
+    list.innerHTML = items.map(p => {
+      const cls = p.stock===0?"out":(p.stock<30?"warn":"");
+      return `<div class="row">
+        <div class="thumb">${ICON.bottle}</div>
+        <div class="main">
+          <div class="title">${p.name}</div>
+          <div class="meta">${p.brand} · ${p.size}</div>
+        </div>
+        <div class="right"><div class="price">${p.stock}</div><div class="stock ${cls}">${p.stock===0?"Out":p.stock<30?"Low":"OK"}</div></div>
+      </div>`;
+    }).join("") || `<div class="empty-state"><div class="ico">${ICON.box}</div><div class="title">Nothing here</div></div>`;
+  }
+
+  /* Adjustment modal */
+  const aProd = document.getElementById("aProd");
+  aProd.innerHTML = PRODUCTS.map(p => `<option value="${p.id}">${p.name} (${p.stock})</option>`).join("");
+  const modal = document.getElementById("adjModal");
+  function openAdj(title){ document.getElementById("aTitle").textContent = title; aQty.value=""; aNote.value=""; modal.classList.add("show"); }
+  document.getElementById("bPurchase").onclick = () => openAdj("Purchase Entry");
+  document.getElementById("bAdjust").onclick   = () => openAdj("Stock Adjustment");
+  document.getElementById("aCancel").onclick   = () => modal.classList.remove("show");
+  document.getElementById("aClose").onclick    = () => modal.classList.remove("show");
+  document.getElementById("aOk").onclick = () => {
+    const p = getProduct(aProd.value);
+    const qty = parseInt(aQty.value,10);
+    if(!p || !qty){ toast("Enter quantity"); return; }
+    p.stock = Math.max(0, p.stock + qty);
+    saveProducts();
+    aProd.innerHTML = PRODUCTS.map(x => `<option value="${x.id}">${x.name} (${x.stock})</option>`).join("");
+    modal.classList.remove("show");
+    refreshSummary(); render(); toast("Stock updated");
+  };
+
+  refreshSummary(); render();
+</script>
+</body>
+</html>

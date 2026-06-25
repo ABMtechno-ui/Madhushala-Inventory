@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Products — Madhushala POS</title>
+<link rel="icon" href="logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="icon-btn" href="index.html" id="backBtn"></a>
+    <div class="flex1"><h1>Products</h1><div class="sub" id="cnt"></div></div>
+    <button class="icon-btn" id="addBtn"></button>
+  </header>
+  <div class="search-wrap" style="top:60px"><div class="search"><span id="iSearch"></span><input id="q" placeholder="Search product" /></div></div>
+  <div class="list" id="list"></div>
+  <div class="flex1"></div>
+  <div class="bottom-bar"><button class="btn" id="addBtnBig">ADD PRODUCT</button></div>
+</div>
+
+<div class="modal-back" id="formModal">
+  <div class="modal">
+    <div class="mhead"><div class="title" id="mTitle">Add Product</div><button class="icon-btn" id="mClose"></button></div>
+    <div class="mbody">
+      <input id="fName" placeholder="Product name" />
+      <input id="fBrand" placeholder="Brand" />
+      <input id="fSize" placeholder="Size (e.g. 750 ml)" />
+      <input id="fCat" placeholder="Category" />
+      <input id="fPrice" type="number" placeholder="Price (₹)" min="0" />
+      <input id="fStock" type="number" placeholder="Stock" min="0" />
+    </div>
+    <div class="mfoot">
+      <button class="btn secondary" id="fCancel">Cancel</button>
+      <button class="btn" id="fSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/data.js"></script>
+<script>
+  document.getElementById("backBtn").innerHTML = ICON.back;
+  document.getElementById("iSearch").innerHTML = ICON.search;
+  document.getElementById("addBtn").innerHTML = ICON.plus;
+  document.getElementById("mClose").innerHTML = ICON.close;
+
+  const q = document.getElementById("q");
+  const list = document.getElementById("list");
+  let editId = null;
+
+  function render(){
+    const term = q.value.trim().toLowerCase();
+    const items = PRODUCTS.filter(p => !term || (p.name+p.brand+p.category).toLowerCase().includes(term));
+    document.getElementById("cnt").textContent = items.length + " products";
+    list.innerHTML = items.map(p => {
+      const cls = p.stock===0?"out":(p.stock<30?"warn":"");
+      return `<div class="row">
+        <div class="thumb">${ICON.bottle}</div>
+        <div class="main">
+          <div class="title">${p.name}</div>
+          <div class="meta">${p.brand} · ${p.size} · ${p.category}</div>
+          <div class="price-line"><span class="price">${fmt(p.price)}</span><span class="stock ${cls}">Stock: ${p.stock}</span></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="icon-btn" data-edit="${p.id}">${ICON.edit}</button>
+          <button class="icon-btn" data-del="${p.id}">${ICON.trash}</button>
+        </div>
+      </div>`;
+    }).join("") || `<div class="empty-state"><div class="ico">${ICON.bottle}</div><div class="title">No products</div></div>`;
+
+    list.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openModal(b.dataset.edit));
+    list.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+      if(!confirm("Delete product?")) return;
+      const i = PRODUCTS.findIndex(p => p.id === b.dataset.del);
+      if(i>=0){ PRODUCTS.splice(i,1); saveProducts(); render(); toast("Deleted"); }
+    });
+  }
+  q.addEventListener("input", render);
+
+  const modal = document.getElementById("formModal");
+  function openModal(id){
+    editId = id || null;
+    document.getElementById("mTitle").textContent = id ? "Edit Product" : "Add Product";
+    const p = id ? getProduct(id) : { name:"",brand:"",size:"",category:"",price:0,stock:0 };
+    fName.value = p.name; fBrand.value = p.brand; fSize.value = p.size; fCat.value = p.category;
+    fPrice.value = p.price; fStock.value = p.stock;
+    modal.classList.add("show");
+  }
+  document.getElementById("addBtn").onclick = () => openModal();
+  document.getElementById("addBtnBig").onclick = () => openModal();
+  document.getElementById("fCancel").onclick = () => modal.classList.remove("show");
+  document.getElementById("mClose").onclick = () => modal.classList.remove("show");
+  document.getElementById("fSave").onclick = () => {
+    if(!fName.value.trim()){ toast("Name required"); return; }
+    const data = {
+      name:fName.value.trim(), brand:fBrand.value.trim(), size:fSize.value.trim(),
+      category:fCat.value.trim()||"Other", price:Number(fPrice.value)||0, stock:Number(fStock.value)||0
+    };
+    if(editId){
+      const p = getProduct(editId); Object.assign(p, data);
+    } else {
+      PRODUCTS.push({ id:"p"+Date.now(), barcode:"", ...data });
+    }
+    saveProducts(); modal.classList.remove("show"); render(); toast("Saved");
+  };
+  render();
+</script>
+</body>
+</html>
